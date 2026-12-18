@@ -1,0 +1,81 @@
+{
+  "manifestVersion": 2,
+  "id": "issue-investigation",
+  "name": "问题排查工作台 / Issue Investigation",
+  "version": "0.1.0",
+  "description": "从独立 Git 工作区发起排查，跟踪智能体会话，自动收取聊天结论并归档。 Investigate in dedicated Git worktrees, collect Chat findings and archive cases.",
+  "license": "MIT",
+  "homepage": "https://github.com/maxichao/orca-issue-investigation",
+  "repository": "https://github.com/maxichao/orca-issue-investigation",
+  "icon": "assets/icon.png",
+  "cover": {
+    "path": "assets/cover.png",
+    "alt": "问题排查工作台 / Issue Investigation"
+  },
+  "screenshots": [
+    {
+      "path": "assets/panel-overview.png",
+      "alt": "当前排查 / Active investigations",
+      "caption": "离线渲染，虚构数据 / Offline render with fictional data."
+    },
+    {
+      "path": "assets/panel-grouping.png",
+      "alt": "已归档 / Archived investigations",
+      "caption": "离线渲染，虚构数据 / Offline render with fictional data."
+    }
+  ],
+  "engines": {
+    "orca": ">=1.4.300"
+  },
+  "execution": "trusted-worker",
+  "pluginApi": 1,
+  "main": "src/worker.ts",
+  "contributes": {
+    "panels": [
+      {
+        "id": "issue-investigation",
+        "title": "问题排查工作台",
+        "icon": "search",
+        "entry": "src/panel.tsx",
+        "ui": "components"
+      }
+    ],
+    "events": [
+      {
+        "on": "workspace.created"
+      },
+      {
+        "on": "workspace.removed"
+      },
+      {
+        "on": "workspace.changed"
+      },
+      {
+        "on": "agent.status.changed"
+      }
+    ]
+  },
+  "capabilities": [
+    {
+      "kind": "workspace:read"
+    },
+    {
+      "kind": "workspace:write"
+    },
+    {
+      "kind": "workspace:create"
+    },
+    {
+      "kind": "agent:read"
+    },
+    {
+      "kind": "agent:launch"
+    },
+    {
+      "kind": "terminal:send"
+    },
+    {
+      "kind": "storage:own"
+    }
+  ]
+}

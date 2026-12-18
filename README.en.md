@@ -1,0 +1,55 @@
+# Issue Investigation for Orca
+
+[中文](README.md) · [Community directory](https://www.onorca.dev/plugins/maxichao/orca-issue-investigation)
+
+![Issue Investigation](assets/cover.png)
+
+Track each issue in its own Git worktree with an agent session, findings and next steps. Search by title or project and switch between active and archived cases. The panel is in Chinese.
+
+## Install
+
+Use Orca 1.4.300 or later with Git, the Orca CLI and an installed agent.
+
+```sh
+orca plugin install maxichao/orca-issue-investigation@v0.1.0
+```
+
+Review the source, version and permissions before following Orca’s approval prompt. Plugin ID `issue-investigation` has its own storage and imports no records from other plugins.
+
+## Workflow
+
+1. Choose a local Git project, title, agent and Chat or CLI. Check your local `master` first. The plugin requires that branch and pins its commit when creating a dedicated `investigation/` worktree. It skips project setup.
+2. Optionally enter an accessible Bot name without the prefix (1–64 letters, digits, dots, hyphens or underscores) and a question. This selects Chat and asks the agent to forward only the question. Leave the question blank to skip.
+3. Return to the session, record findings or request a Git and conversation summary. Completed Chat answers are collected automatically. Retry failed knowledge collection from the panel. Record CLI results manually. The read-only instruction is a prompt and does not restrict agent permissions.
+4. Save work before confirming completion. The plugin attempts to close the bound terminal, clean temporary context, remove the dedicated worktree when safe and archive the case. Dirty or shared worktrees are preserved. Check warnings because Chat may still be running.
+
+| Active cases | Archive details |
+| --- | --- |
+| ![Active](assets/panel-overview.png) | ![Archive](assets/panel-grouping.png) |
+
+Offline renders of real components with fictional data.
+
+## Permissions and privacy
+
+The trusted worker runs with your OS account’s access and invokes Git and the Orca CLI. Install only versions you trust.
+
+- `workspace:read`, `workspace:write`, `workspace:create` cover project paths, branch status, opening and creating worktrees.
+- `agent:read`, `agent:launch`, `terminal:send` cover agent activity, launches, session navigation and closing the bound terminal.
+- `storage:own` keeps records, workspace and session identifiers, answers, Bot name and preferences. Previewing context can leave Markdown containing paths, Git data and conversations in the system temporary directory. Treat it as sensitive.
+
+The plugin has no telemetry. Agents may send prompts, project content and findings to their providers. Bots have their own data policies. Actual forwarding depends on agent behavior. Keep credentials and unauthorized data out of prompts and verify external answers.
+
+## Development
+
+Orca loads TypeScript directly. Tests use a mock host and temporary Git repositories.
+
+```sh
+npm ci
+orca plugin types .
+npm run typecheck
+orca plugin validate .
+orca plugin test .
+orca plugin check .
+```
+
+[MIT](LICENSE) © 2026 maxichao
