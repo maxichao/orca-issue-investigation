@@ -11,17 +11,19 @@ Track each issue in its own Git worktree with an agent session, findings and nex
 Use Orca 1.4.300 or later with Git, the Orca CLI and an installed agent.
 
 ```sh
-orca plugin install maxichao/orca-issue-investigation@v0.1.0
+orca plugin install maxichao/orca-issue-investigation@v0.1.1
 ```
 
 Review the source, version and permissions before following Orca’s approval prompt. Plugin ID `issue-investigation` has its own storage and imports no records from other plugins.
 
 ## Workflow
 
-1. Choose a local Git project, title, agent and Chat or CLI. Check your local `master` first. The plugin requires that branch and pins its commit when creating a dedicated `investigation/` worktree. It skips project setup.
+1. Search by name or path in the project dropdown (排查项目) and select a local Git project. Enter a title, choose an agent and select Chat or CLI. Check your local `master` first. The plugin requires that branch and pins its commit when creating a dedicated `investigation/` worktree. It skips project setup.
 2. Optionally enter an accessible Bot name without the prefix (1–64 letters, digits, dots, hyphens or underscores) and a question. This selects Chat and asks the agent to forward only the question. Leave the question blank to skip.
 3. Return to the session, record findings or request a Git and conversation summary. Completed Chat answers are collected automatically. Retry failed knowledge collection from the panel. Record CLI results manually. The read-only instruction is a prompt and does not restrict agent permissions.
 4. Save work before confirming completion. The plugin attempts to close the bound terminal, clean temporary context, remove the dedicated worktree when safe and archive the case. Dirty or shared worktrees are preserved. Check warnings because Chat may still be running.
+
+If worktree creation fails, the panel shows the error from the Orca CLI. If the worktree was created but the agent failed to start, choose 重试启动智能体 (Retry agent launch) to reuse the original worktree. Starting with v0.1.1, the plugin also recognizes workspace identifiers from older records and distinguishes the original worktree from a replacement at the same path.
 
 | Active cases | Archive details |
 | --- | --- |
