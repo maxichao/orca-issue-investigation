@@ -10,6 +10,8 @@ import {
   Heading,
   IconButton,
   Input,
+  List,
+  ListItem,
   plugin,
   RadioGroup,
   read,
@@ -89,7 +91,7 @@ const confirmEndInvestigationAtom = atom<string | null>('investigation.confirmEn
 const investigationIdAtom = atom<string>('investigation.selected', '', { persist: 'plugin' })
 const investigationArchivedAtom = atom<boolean>('investigation.archived', false)
 const investigationProjectAtom = atom<string>('investigation.project', '')
-const investigationProjectSearchAtom = atom<string>('investigation.projectSearch', '')
+const investigationProjectSearchAtom = atom<string | null>('investigation.projectSearch', null)
 const investigationWorkspaceAtom = atom<string>('investigation.workspace', '')
 const investigationTitleAtom = atom<string>('investigation.title', '')
 const investigationSearchAtom = atom<string>('investigation.search', '')
@@ -805,15 +807,11 @@ function renderInvestigationWorkbench(snapshot: DashboardSnapshot, busy: boolean
   const filtered = visibleInvestigations(snapshot)
   const selected = filtered.find((feature) => feature.id === read(investigationIdAtom))
   const projectId = read(investigationProjectAtom)
-  const projectSearch = read(investigationProjectSearchAtom).trim().toLowerCase()
-  const matchingProjects = snapshot.projects.filter((project) =>
-    project.name.toLowerCase().includes(projectSearch) || project.path.toLowerCase().includes(projectSearch))
-  // Keep the current selection valid even when the search excludes it.
-  const retainedProject = snapshot.projects.find((project) => project.id === projectId && !matchingProjects.includes(project))
-  const projectOptions = [
-    ...(retainedProject ? [{ value: retainedProject.id, label: `${retainedProject.name} · ${retainedProject.path}（已选择）` }] : []),
-    ...matchingProjects.map((project) => ({ value: project.id, label: `${project.name} · ${project.path}` }))
-  ]
+  const project = snapshot.projects.find((item) => item.id === projectId)
+  const query = read(investigationProjectSearchAtom)
+  const search = query?.trim().toLowerCase()
+  const matches = search ? snapshot.projects.filter((item) =>
+    item.name.toLowerCase().includes(search) || item.path.toLowerCase().includes(search)) : snapshot.projects
   const selectedWorkspaces = selected?.workspaceIds.flatMap((id) => snapshot.workspaces[id] ? [snapshot.workspaces[id]] : []) ?? []
   const dedicatedWorkspace = selected?.investigation?.workspaceId
     ? snapshot.workspaces[selected.investigation.workspaceId] ?? null
@@ -833,13 +831,38 @@ function renderInvestigationWorkbench(snapshot: DashboardSnapshot, busy: boolean
       <Text size="xs" muted>仅填写问题时才请求智能体向指定 Bot 提问。请勿输入敏感信息。聊天结束后自动收取最终答复。</Text>
       <Box border radius="sm" padding="sm" gap="xs">
         <Heading level={3}>从项目发起排查</Heading>
-        <Input label="搜索排查项目" type="search" value={read(investigationProjectSearchAtom)} disabled={busy || demo}
-          placeholder="输入项目名称或路径关键词" onChange={(value) => set(investigationProjectSearchAtom, value)} />
-        <Select label="排查项目" value={projectId || '__none__'} disabled={busy || demo}
-          options={[{ value: '__none__', label: '请选择项目' }, ...projectOptions]}
-          onChange={(value) => { set(investigationProjectAtom, value); set(investigationWorkspaceAtom, '') }} />
-        {matchingProjects.length === 0 ? <Text size="xs" muted>没有匹配的项目，请修改搜索关键词。</Text> : null}
-        {retainedProject ? <Text size="xs" muted>已保留当前选择；搜索不会切换项目或清空关联工作区。</Text> : null}
+        {query === null ? (
+          <Stack align="stretch" gap="xs">
+            <Text size="xs">排查项目</Text>
+            <Button icon="expand" disabled={busy || demo} tooltip={project?.path}
+              onPress={() => set(investigationProjectSearchAtom, '')}>
+              {project?.name || '搜索并选择项目'}
+            </Button>
+          </Stack>
+        ) : (
+          <Box border radius="sm" padding="xs" gap="xs">
+            <Row justify="between" align="center">
+              <Text size="xs">排查项目</Text>
+              <Button size="xs" variant="ghost" onPress={() => set(investigationProjectSearchAtom, null)}>取消</Button>
+            </Row>
+            <Input label="搜索排查项目" labelHidden type="search" value={query} disabled={busy || demo}
+              placeholder="搜索项目名称或路径" onChange={(value) => set(investigationProjectSearchAtom, value)} />
+            {matches.length ? (
+              <Box maxHeight={208} scroll="y">
+                <List label="匹配的项目">
+                  {matches.map((item) => (
+                    <ListItem key={item.id} title={item.name} description={item.path} current={item.id === projectId}
+                      disabled={busy || demo} onPress={() => {
+                        set(investigationProjectAtom, item.id)
+                        set(investigationWorkspaceAtom, '')
+                        set(investigationProjectSearchAtom, null)
+                      }} />
+                  ))}
+                </List>
+              </Box>
+            ) : <Text size="xs" muted>没有匹配的项目，请修改搜索关键词。</Text>}
+          </Box>
+        )}
         <Input label="问题标题" value={read(investigationTitleAtom)} disabled={busy || demo}
           placeholder="例如：支付回调偶发超时" onChange={(value) => set(investigationTitleAtom, value)} />
         <Select label="排查智能体" value={read(investigationAgentAtom) || '__none__'} disabled={busy || demo}
@@ -854,7 +877,7 @@ function renderInvestigationWorkbench(snapshot: DashboardSnapshot, busy: boolean
           disabled={busy || demo} onChange={(value) => set(investigationSurfaceAtom, value === 'terminal' ? 'terminal' : 'chat')} />
         <Textarea label="发起时的知识库问题（可选）" value={read(investigationCreateQuestionAtom)} disabled={busy || demo}
           placeholder="只将此问题发送给 知识库；留空只做项目排查" onChange={(value) => set(investigationCreateQuestionAtom, value)} />
-        <Button size="xs" tone="accent" disabled={busy || demo} onPress={createInvestigation}>发起排查</Button>
+        <Button size="xs" tone="accent" disabled={busy || demo || query !== null} onPress={createInvestigation}>发起排查</Button>
         <Text size="xs" muted>将从本地 master 自动创建专属 Worktree，并在其中启动所选智能体；默认只读诊断、证据与建议，不改代码。</Text>
         <Text size="xs" muted>新排查使用 investigation/ 分支，并跳过仓库 setup 脚本以保持创建时的 master 基线。</Text>
         {read(investigationProgressAtom) ? <Text size="xs">{read(investigationProgressAtom)}</Text> : null}
