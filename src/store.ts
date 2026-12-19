@@ -142,9 +142,15 @@ function normalizeMrLinks(raw: unknown): MrLink[] {
   return links
 }
 
+// CLI identity.key omits the selector prefix used by SDK workspace.list.
+export function workspaceListId(value: string): string {
+  const id = value.trim()
+  return id.startsWith('wt2:') ? `identity:${id}` : id
+}
+
 function normalizeCrossAgent(raw: unknown): FeatureCrossAgent | null {
   if (!isRecord(raw)) return null
-  const workspaceId = typeof raw.workspaceId === 'string' && raw.workspaceId.trim() ? raw.workspaceId.trim() : null
+  const workspaceId = typeof raw.workspaceId === 'string' && raw.workspaceId.trim() ? workspaceListId(raw.workspaceId) : null
   const agent = typeof raw.agent === 'string' && raw.agent.trim() ? raw.agent.trim() : null
   if (!workspaceId || !agent) return null
   const terminalId =
@@ -187,7 +193,7 @@ function normalizeInvestigation(raw: unknown): FeatureGroup['investigation'] {
   return {
     projectId: raw.projectId.trim(),
     workspaceId:
-      typeof raw.workspaceId === 'string' && raw.workspaceId.trim() ? raw.workspaceId.trim() : null,
+      typeof raw.workspaceId === 'string' && raw.workspaceId.trim() ? workspaceListId(raw.workspaceId) : null,
     findings: typeof raw.findings === 'string' ? raw.findings.trim() : '',
     nextStep: typeof raw.nextStep === 'string' ? raw.nextStep.trim() : ''
   }
@@ -204,7 +210,7 @@ function normalizeFeature(raw: unknown): FeatureGroup | null {
       : 'in-progress'
   const notes = typeof raw.notes === 'string' ? raw.notes : ''
   const workspaceIds = Array.isArray(raw.workspaceIds)
-    ? dedupeStrings(raw.workspaceIds.filter((x): x is string => typeof x === 'string'))
+    ? dedupeStrings(raw.workspaceIds.filter((x): x is string => typeof x === 'string').map(workspaceListId))
     : []
   const branchRefs = normalizeBranchRefs(raw.branchRefs)
   const mrLinks = normalizeMrLinks(raw.mrLinks)

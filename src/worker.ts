@@ -45,7 +45,8 @@ import {
   removeWorkspaceFromAllFeatures,
   saveState,
   setFeatureCrossAgent,
-  updateFeature
+  updateFeature,
+  workspaceListId
 } from './store'
 
 const GIT_CACHE_TTL_MS = 5000
@@ -79,7 +80,9 @@ export function buildWorktreeCliSelectors(
   workspaceId: string,
   workspacePath?: string | null
 ): string[] {
-  const trimmedId = workspaceId.trim()
+  const trimmedId = workspaceListId(workspaceId)
+  // A replacement at the same path is a different instance.
+  if (trimmedId.startsWith('identity:')) return [trimmedId]
   const trimmedPath = workspacePath?.trim() ?? ''
   const pathSelector = trimmedPath ? `path:${trimmedPath}` : null
 
@@ -88,15 +91,11 @@ export function buildWorktreeCliSelectors(
 
   if (trimmedId) {
     if (
-      trimmedId.startsWith('identity:') ||
       trimmedId.startsWith('id:') ||
       trimmedId.startsWith('folder:') ||
       trimmedId.startsWith('path:')
     ) {
       idSelector = trimmedId
-      isStructuredId = true
-    } else if (trimmedId.startsWith('wt2:')) {
-      idSelector = `identity:${trimmedId}`
       isStructuredId = true
     } else if (trimmedId.startsWith('worktree:')) {
       const stripped = trimmedId.slice('worktree:'.length).trim()
@@ -1348,8 +1347,9 @@ export default function activate(orca: OrcaWorkerApi): void {
           const worktree = isRecord(reply?.result) && isRecord(reply.result.worktree) ? reply.result.worktree : null
           const id = worktree && nonEmptyString(worktree.id)
           if (reply?.ok !== true || !id) throw new Error('Orca CLI 未确认排查工作区已创建；请检查工作区列表后重试，勿重复创建')
-          created = { workspaceId: isRecord(worktree.identity) && nonEmptyString(worktree.identity.key)
-            ? worktree.identity.key as string : id }
+          const key = isRecord(worktree.identity) && nonEmptyString(worktree.identity.key)
+          if (worktree.repoId && worktree.repoId !== project.id) throw new Error('Orca 返回的工作区与排查项目不匹配')
+          created = { workspaceId: workspaceListId(key || id) }
         } catch (error) {
           throw workerError('action_failed', `创建排查专属 Worktree 失败，未保存排查记录：${describeWorktreeFailure(error)}`)
         }
@@ -1473,7 +1473,7 @@ export default function activate(orca: OrcaWorkerApi): void {
         : []
       for (const workspaceId of workspaceIdsToRemove) {
         const workspace = workspaceById.get(workspaceId)
-        if (!workspace) {
+        if (!workspace || workspace.projectId !== latestFeature.investigation.projectId) {
           retained.set(workspaceId, 'Orca 未能确认该工作区仍存在。')
           continue
         }
@@ -1512,9 +1512,7 @@ export default function activate(orca: OrcaWorkerApi): void {
             continue
           }
         }
-        const selector = workspace.id.startsWith('wt2:')
-          ? `identity:${workspace.id}`
-          : `id:${workspace.id}`
+        const selector = workspace.id.startsWith('identity:') ? workspace.id : `id:${workspace.id}`
         try {
           const raw = await activeOrcaCliExec(
             ['worktree', 'rm', '--worktree', selector, '--json'], 30_000, { cwd: project.path }
@@ -1619,7 +1617,7 @@ export default function activate(orca: OrcaWorkerApi): void {
 
   async function launchInvestigation(input: LaunchAgentInput & { featureId: string; knowledgeQuery?: boolean }) {
     const featureId = input.featureId?.trim()
-    const workspaceId = input.workspaceId?.trim()
+    const workspaceId = workspaceListId(input.workspaceId ?? '')
     const agent = input.agent?.trim()
     if (!featureId || !workspaceId || !agent) {
       throw workerError('invalid_params', '排查条目、工作区和智能体均不能为空')
@@ -1649,7 +1647,7 @@ export default function activate(orca: OrcaWorkerApi): void {
 
       const snapshot = await buildSnapshot({ refreshGit: false, stateOverride: current })
       const workspace = snapshot.workspaces[workspaceId]
-      if (!workspace || workspace.projectId !== feature.investigation.projectId) {
+      if (!workspace || workspace.kind !== 'worktree' || workspace.projectId !== feature.investigation.projectId) {
         throw workerError('invalid_params', '工作区已不可用或与此排查项目不匹配，请刷新后重试')
       }
 

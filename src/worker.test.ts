@@ -712,7 +712,8 @@ describe('worker integration', () => {
     }
   })
   test('creation launches Cursor Chat in the new workspace without a second panel request', async () => {
-    const workspaceId = 'wt2:local:sample'
+    const key = 'wt2:local:11111111-2222-4333-8444-555555555555'
+    const workspaceId = 'identity:' + key
     const project = createFixtureProjects()[0]
     const host = mockHost({ results: {
       'project.list': () => ({ projects: [project], truncated: false }),
@@ -726,7 +727,7 @@ describe('worker integration', () => {
     setOrcaCliExecutor(async (args) => {
       calls.push([...args])
       if (args[0] === 'worktree') {
-        return JSON.stringify({ ok: true, result: { worktree: { id: 'legacy', identity: { key: workspaceId } } } })
+        return JSON.stringify({ ok: true, result: { worktree: { id: project.id + '::' + project.path, identity: { key }, repoId: project.id, projectId: 'git:example.org/sample' } } })
       }
       return JSON.stringify({ ok: true, result: { outcome: {
         kind: 'structured', handle: 'chat-demo', sessionId: 'orca_session_id:demo' } } })
@@ -740,13 +741,65 @@ describe('worker integration', () => {
       assert.equal(result.feature.crossAgent?.sessionId, 'orca_session_id:demo')
       assert.equal(result.feature.crossAgent?.workspaceId, workspaceId)
       assert.ok(!calls[0].includes('--activate'))
-      assert.deepEqual(calls[1], ['agent', 'launch', '--agent', 'cursor', '--worktree', 'identity:' + workspaceId,
+      assert.deepEqual(calls[1], ['agent', 'launch', '--agent', 'cursor', '--worktree', workspaceId,
         '--surface', 'chat', '--environment', 'local', '--prompt', 'sample', '--focus', '--json'])
       assert.equal(host.callsOf('workspace.open').length, 0)
       await assert.rejects(() => worker.request('investigation.launchAgent', {
         featureId: result.feature.id, workspaceId, agent: 'cursor', surface: 'chat'
       }), /已绑定智能体/)
       assert.equal(calls.length, 2)
+    } finally {
+      await worker.deactivate()
+    }
+  })
+  test('legacy retry only launches the saved instance in its original repo', async () => {
+    const key = 'wt2:local:aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee'
+    const id = 'identity:' + key
+    const project = createFixtureProjects()[0]
+    const original = { id, kind: 'worktree' as const, name: 'sample', projectId: project.id,
+      project: project.name, path: project.path, branch: 'investigation/sample', hostId: 'local' }
+    let workspaces: MockWorkspace[] = []
+    const host = mockHost({ storage: { [STORAGE_KEY]: { version: 1, focus: null, features: [{
+      id: 'issue', name: '模拟问题', status: 'in-progress', workspaceIds: [key], crossAgent: null,
+      investigation: { projectId: project.id, workspaceId: key, findings: '', nextStep: '' }
+    }] } }, results: {
+      'project.list': () => ({ projects: createFixtureProjects(), truncated: false }),
+      'workspace.list': () => ({ workspaces, truncated: false }),
+      'workspace.readContext': () => null, 'agents.list': () => ({ agents: [] }),
+      'statusBar.update': () => ({ ok: true })
+    } })
+    const calls: string[][] = []
+    setOrcaCliExecutor(async (args) => {
+      calls.push([...args])
+      if (calls.length === 1) return JSON.stringify({ ok: false, error: {
+        code: 'selector_not_found', message: 'Workspace no longer exists'
+      } })
+      return JSON.stringify({ ok: true, result: { outcome: { kind: 'structured', sessionId: 'demo' } } })
+    })
+    const worker = await mountWorker(main, { host })
+    const retry = () => worker.request('investigation.launchAgent', {
+      featureId: 'issue', workspaceId: key, agent: 'cursor', surface: 'chat'
+    })
+    try {
+      await assert.rejects(retry, /工作区已不可用/)
+      workspaces = [{ ...original, id: 'identity:wt2:local:replacement' }]
+      await assert.rejects(retry, /工作区已不可用/)
+      workspaces = [{ ...original, projectId: 'p-pay' }]
+      await assert.rejects(retry, /项目不匹配/)
+      assert.equal(calls.length, 0)
+      workspaces = [original]
+      const snapshot = await worker.request('hub.snapshot')
+      assert.deepEqual(snapshot.features[0].workspaceIds, [id])
+      assert.equal(snapshot.features[0].investigation?.workspaceId, id)
+      assert.equal(snapshot.workspaces[id].path, original.path)
+      await assert.rejects(retry, /Workspace no longer exists/)
+      assert.equal(calls.length, 1)
+      assert.equal((await retry()).feature.crossAgent?.workspaceId, id)
+      await assert.rejects(retry, /已绑定智能体/)
+      assert.equal(calls.length, 2)
+      for (const args of calls) {
+        assert.deepEqual(args.slice(0, 8), ['agent', 'launch', '--agent', 'cursor', '--worktree', id, '--surface', 'chat'])
+      }
     } finally {
       await worker.deactivate()
     }
@@ -871,7 +924,7 @@ describe('worker integration', () => {
       runGitSync(repoPath, ['worktree', 'add', '-b', branch, path, args[args.indexOf('--base-branch') + 1]])
       assert.equal(runGitSync(path, ['rev-parse', 'HEAD']), masterHead)
       assert.equal(runGitSync(path, ['branch', '--show-current']), branch)
-      workspaces.push({ id: 'wt2:local:baseline', kind: 'worktree', name, project: 'feature-repo',
+      workspaces.push({ id: 'identity:wt2:local:baseline', kind: 'worktree', name, project: 'feature-repo',
         projectId: repoId, path, branch, hostId: 'local' })
       return JSON.stringify({ ok: true, result: { worktree: { id: 'ws-baseline', identity: { key: 'wt2:local:baseline' } } } })
     })
@@ -892,7 +945,7 @@ describe('worker integration', () => {
       const created = await worker.request('feature.create', {
         name: '支付回调 / 偶发超时', investigation: { projectId: repoId, findings: '', nextStep: '' }
       })
-      assert.equal(created.feature.investigation?.workspaceId, 'wt2:local:baseline')
+      assert.equal(created.feature.investigation?.workspaceId, 'identity:wt2:local:baseline')
       assert.equal(runGitSync(repoPath, ['rev-parse', 'HEAD']), featureHead)
       assert.equal(runGitSync(repoPath, ['branch', '--show-current']), 'feature/current')
       await assert.rejects(() => worker.request('feature.create', {
@@ -907,9 +960,9 @@ describe('worker integration', () => {
       writeFileSync(join(existingPath, 'user-work.txt'), 'in progress')
       workspaces[0].branch = 'refs/heads/feature/legacy'
       runGitSync(repoPath, ['branch', '-D', 'master'])
-      await worker.request('workspace.open', { workspaceId: 'wt2:local:baseline' })
+      await worker.request('workspace.open', { workspaceId: 'identity:wt2:local:baseline' })
       await worker.request('investigation.launchAgent', {
-        featureId: created.feature.id, workspaceId: 'wt2:local:baseline', agent: 'codex', surface: 'terminal'
+        featureId: created.feature.id, workspaceId: 'identity:wt2:local:baseline', agent: 'codex', surface: 'terminal'
       })
       assert.equal(runGitSync(existingPath, ['branch', '--show-current']), 'feature/legacy')
       assert.equal(runGitSync(existingPath, ['rev-parse', 'HEAD']), masterHead)
@@ -1510,10 +1563,10 @@ describe('worker integration', () => {
   })
 
   test('buildWorktreeCliSelectors normalizes Orca workspace IDs, orders path fallback, and deduplicates cleanly', () => {
-    // wt2: identity format -> identity:<id>, then path:<workspacePath> fallback
+    // An instance must never fall back to a reused path.
     assert.deepEqual(
       buildWorktreeCliSelectors('wt2:local:order-sync-01', '/fixtures/order-service'),
-      ['identity:wt2:local:order-sync-01', 'path:/fixtures/order-service']
+      ['identity:wt2:local:order-sync-01']
     )
     assert.deepEqual(buildWorktreeCliSelectors('wt2:local:order-sync-01', null), [
       'identity:wt2:local:order-sync-01'
@@ -1553,7 +1606,7 @@ describe('worker integration', () => {
     // Already-prefixed selectors keep their prefix and deduplicate identical path selectors
     assert.deepEqual(
       buildWorktreeCliSelectors('identity:wt2:local:xyz', '/fixtures/order-service'),
-      ['identity:wt2:local:xyz', 'path:/fixtures/order-service']
+      ['identity:wt2:local:xyz']
     )
     assert.deepEqual(buildWorktreeCliSelectors('id:repo-1::/repos/a', '/repos/a'), [
       'id:repo-1::/repos/a',

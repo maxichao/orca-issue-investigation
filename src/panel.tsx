@@ -813,15 +813,19 @@ function renderInvestigationWorkbench(snapshot: DashboardSnapshot, busy: boolean
   const matches = search ? snapshot.projects.filter((item) =>
     item.name.toLowerCase().includes(search) || item.path.toLowerCase().includes(search)) : snapshot.projects
   const selectedWorkspaces = selected?.workspaceIds.flatMap((id) => snapshot.workspaces[id] ? [snapshot.workspaces[id]] : []) ?? []
-  const dedicatedWorkspace = selected?.investigation?.workspaceId
-    ? snapshot.workspaces[selected.investigation.workspaceId] ?? null
-    : null
+  function dedicatedFor(feature?: FeatureGroup) {
+    const investigation = feature?.investigation
+    const workspace = investigation?.workspaceId && snapshot.workspaces[investigation.workspaceId]
+    return workspace && workspace.kind === 'worktree' && workspace.projectId === investigation.projectId ? workspace : null
+  }
+  const dedicatedWorkspace = dedicatedFor(selected)
   const missingWorkspaces = selected?.workspaceIds.filter((id) => !snapshot.workspaces[id]) ?? []
   const selectedProject = snapshot.projects.find((project) => project.id === selected?.investigation?.projectId)
   const preview = read(crossPreviewAtom)
   const records = read(investigationRecordsAtom)
   const pending = read(investigationPendingAtom)
   const pendingFeature = snapshot.features.find((feature) => feature.investigation && feature.id === pending?.featureId && feature.status !== 'archived' && !feature.crossAgent)
+  const pendingWorkspace = dedicatedFor(pendingFeature)
 
   return (
     <Stack gap="sm">
@@ -883,7 +887,9 @@ function renderInvestigationWorkbench(snapshot: DashboardSnapshot, busy: boolean
         {read(investigationProgressAtom) ? <Text size="xs">{read(investigationProgressAtom)}</Text> : null}
         {pendingFeature ? <Box border padding="xs" gap="xs">
           <Text size="xs" tone="warning">{`「${pendingFeature.name}」已保存，尚未确认智能体启动成功（${pending?.agent}）。`}</Text>
-          {pending?.error ? <Text size="xs" tone="warning">{pending.error}</Text> : null}
+          {pendingWorkspace && pending?.error?.includes('工作区已不可用或与此排查项目不匹配')
+            ? <Text size="xs">已找到原专属工作区，可重试启动智能体。</Text>
+            : pending?.error ? <Text size="xs" tone="warning">{pending.error}</Text> : null}
           <Button size="xs" disabled={busy || demo} onPress={() => runAction(launchPendingInvestigation)}>重试启动智能体</Button>
           <Button size="xs" disabled={busy} onPress={() => showCurrentInvestigation(pendingFeature.id)}>查看待启动问题</Button>
         </Box> : null}
@@ -979,7 +985,7 @@ function renderInvestigationWorkbench(snapshot: DashboardSnapshot, busy: boolean
           />
           <Text size="xs" muted>请确认上方 Bot 名称及问题内容。知识库查询需使用聊天模式，便于接收 Bot 回复。</Text>
           <Row gap="xs" wrap>
-            <Button size="xs" tone="accent" disabled={busy || demo || selected.status === 'archived' || !!selected.crossAgent} onPress={() => {
+            <Button size="xs" tone="accent" disabled={busy || demo || !dedicatedWorkspace || selected.status === 'archived' || !!selected.crossAgent} onPress={() => {
               if (!validBot(read(investigationBotQuestionAtom).trim())) return
               if (dedicatedWorkspace) {
                 openLaunchAgentView(selected.id, dedicatedWorkspace, true)
