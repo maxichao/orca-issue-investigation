@@ -679,6 +679,22 @@ describe('worker integration', () => {
     } })
     const worker = await mountWorker(main, { host })
     try {
+      const refusal = JSON.stringify({
+        id: 'local', ok: false,
+        error: { code: 'invalid_argument', message: 'No ready setup found for --project example on any host.' }
+      })
+      for (const channel of ['stdout', 'stderr', 'reply']) {
+        let attempts = 0
+        setOrcaCliExecutor(async () => {
+          attempts++
+          if (channel === 'reply') return refusal
+          throw Object.assign(new Error('Command failed: orca worktree create'), { [channel]: refusal })
+        })
+        await assert.rejects(() => worker.request('feature.create', {
+          name: '失败的排查', investigation: { projectId: 'p-order', findings: '', nextStep: '' }
+        }), /未保存排查记录：\[invalid_argument\] No ready setup found for --project example on any host/)
+        assert.equal(attempts, 1)
+      }
       for (const reply of [null, '{"ok":false}', '{"ok":true,"result":{}}']) {
         setOrcaCliExecutor(async () => {
           if (reply === null) throw new Error('CLI unavailable')
@@ -785,6 +801,7 @@ describe('worker integration', () => {
 
   test('creates investigation worktrees from local master and fails clearly when master is absent', async () => {
     const tempRoot = mkdtempSync(join(tmpdir(), 'issue-investigation-investigation-baseline-'))
+    const repoId = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee'
     const repoPath = initTempGitRepo(tempRoot, 'feature-repo', 'feature/current')
     runGitSync(repoPath, ['branch', 'master'])
     runGitSync(repoPath, ['commit', '--allow-empty', '-m', 'feature-only change'])
@@ -799,7 +816,8 @@ describe('worker integration', () => {
     setOrcaCliExecutor(async (args, _timeout, options) => {
       calls.push([...args])
       assert.equal(options?.cwd, repoPath)
-      assert.deepEqual(args.slice(0, 6), ['worktree', 'create', '--project', 'p-feature', '--host', 'local'])
+      assert.deepEqual(args.slice(0, 6), ['worktree', 'create', '--repo', `id:${repoId}`, '--environment', 'local'])
+      assert.ok(!args.includes('--host') && !args.includes('--project'))
       assert.equal(args[args.indexOf('--base-branch') + 1], masterHead)
       const name = args[args.indexOf('--name') + 1]
       const branch = args[args.indexOf('--branch') + 1]
@@ -812,12 +830,12 @@ describe('worker integration', () => {
       assert.equal(runGitSync(path, ['rev-parse', 'HEAD']), masterHead)
       assert.equal(runGitSync(path, ['branch', '--show-current']), branch)
       workspaces.push({ id: 'wt2:local:baseline', kind: 'worktree', name, project: 'feature-repo',
-        projectId: 'p-feature', path, branch, hostId: 'local' })
+        projectId: repoId, path, branch, hostId: 'local' })
       return JSON.stringify({ ok: true, result: { worktree: { id: 'ws-baseline', identity: { key: 'wt2:local:baseline' } } } })
     })
     const host = mockHost({ results: {
       'project.list': () => ({ projects: [
-        { id: 'p-feature', name: 'feature-repo', kind: 'git', hostId: 'local', path: repoPath, hidden: false },
+        { id: repoId, name: 'feature-repo', kind: 'git', hostId: 'local', path: repoPath, hidden: false },
         { id: 'p-missing', name: 'missing-master', kind: 'git', hostId: 'local', path: missingPath, hidden: false }
       ], truncated: false }),
       'workspace.list': () => ({ workspaces, truncated: false }),
@@ -830,7 +848,7 @@ describe('worker integration', () => {
     try {
       const worker = await mountWorker(main, { host })
       const created = await worker.request('feature.create', {
-        name: '支付回调 / 偶发超时', investigation: { projectId: 'p-feature', findings: '', nextStep: '' }
+        name: '支付回调 / 偶发超时', investigation: { projectId: repoId, findings: '', nextStep: '' }
       })
       assert.equal(created.feature.investigation?.workspaceId, 'wt2:local:baseline')
       assert.equal(runGitSync(repoPath, ['rev-parse', 'HEAD']), featureHead)

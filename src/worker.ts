@@ -582,6 +582,22 @@ function normalizeBranchName(branch: string | null | undefined): string | null {
   return cleaned.length > 0 ? cleaned : null
 }
 
+function worktreeCliError(raw: string): string | null {
+  const reply = tryParseJsonObject(raw)
+  if (!isRecord(reply?.error)) return null
+  const message = nonEmptyString(reply.error.message)
+  const code = nonEmptyString(reply.error.code)
+  return code && message ? `[${code}] ${message}` : message ?? code
+}
+
+function describeWorktreeFailure(error: unknown): string {
+  const cli = error as OrcaCliError
+  return worktreeCliError(cli?.stdout ?? '') ??
+    worktreeCliError(cli?.stderr ?? '') ??
+    nonEmptyString(cli?.stderr) ??
+    normalizeErrorMessage(error)
+}
+
 function normalizeErrorMessage(error: unknown): string {
   if (error instanceof Error) {
     return error.message
@@ -1325,20 +1341,22 @@ export default function activate(orca: OrcaWorkerApi): void {
         // master OID so repo defaults, remote refreshes and current HEAD cannot win.
         let created: { workspaceId: string }
         try {
+          // Plugin project.list exposes repo IDs. CLI --project resolves logical projects.
           const raw = await activeOrcaCliExec([
-            'worktree', 'create', '--project', project.id, '--host', 'local',
+            'worktree', 'create', '--repo', `id:${project.id}`,
             '--environment', 'local',
             '--name', name, '--branch', `investigation/${name}`,
             '--base-branch', masterCommit, '--no-parent', '--setup', 'skip', '--activate', '--json'
           ], 30_000, { cwd: project.path })
           const reply = tryParseJsonObject(raw)
+          if (reply?.ok === false) throw new Error(worktreeCliError(raw) ?? 'Orca CLI 拒绝创建工作区')
           const worktree = isRecord(reply?.result) && isRecord(reply.result.worktree) ? reply.result.worktree : null
           const id = worktree && nonEmptyString(worktree.id)
           if (reply?.ok !== true || !id) throw new Error('Orca CLI 未确认排查工作区已创建；请检查工作区列表后重试，勿重复创建')
           created = { workspaceId: isRecord(worktree.identity) && nonEmptyString(worktree.identity.key)
             ? worktree.identity.key as string : id }
         } catch (error) {
-          throw workerError('action_failed', `创建排查专属 Worktree 失败，未保存排查记录：${normalizeErrorMessage(error)}`)
+          throw workerError('action_failed', `创建排查专属 Worktree 失败，未保存排查记录：${describeWorktreeFailure(error)}`)
         }
         const investigation = { ...feature.investigation, workspaceId: created.workspaceId }
         const attached = updateFeature(nextState, { id: feature.id, investigation })
