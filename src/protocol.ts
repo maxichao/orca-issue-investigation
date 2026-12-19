@@ -261,13 +261,14 @@ declare module 'orca' {
       input: {
         name: string
         investigation?: FeatureGroup['investigation']
+        launch?: Omit<LaunchAgentInput, 'workspaceId'> & { knowledgeQuery?: boolean }
         status?: FeatureStatus
         notes?: string
         workspaceIds?: string[]
         branchRefs?: FeatureBranchRef[]
         mrLinks?: { label: string; url: string }[]
       }
-      output: { feature: FeatureGroup; snapshot: DashboardSnapshot }
+      output: { feature: FeatureGroup; snapshot: DashboardSnapshot; launch?: LaunchAgentResult; launchError?: string }
     }
     'feature.update': {
       input: {

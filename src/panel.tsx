@@ -112,7 +112,7 @@ const investigationAgentsAtom = atom<{ id: string; name: string; default: boolea
 const investigationAgentsErrorAtom = atom<string>('investigation.agentsError', '')
 const investigationCreateQuestionAtom = atom<string>('investigation.createQuestion', '')
 const investigationPendingAtom = atom<{
-  featureId: string; workspaceId: string; agent: string; surface: AgentSurface; prompt: string; knowledgeQuery?: boolean
+  featureId: string; workspaceId: string; agent: string; surface: AgentSurface; prompt: string; knowledgeQuery?: boolean; error?: string
 } | null>('investigation.pendingLaunch', null, { persist: 'plugin' })
 const investigationProgressAtom = atom<string>('investigation.progress', '')
 
@@ -679,7 +679,7 @@ function showCurrentInvestigation(id: string): void {
 }
 
 function buildInvestigationAgentPrompt(
-  feature: FeatureGroup,
+  feature: Pick<FeatureGroup, 'name' | 'investigation'>,
   projectName: string,
   knowledgeQuestion: string
 ): string {
@@ -725,21 +725,29 @@ async function createInvestigation(): Promise<void> {
   if (!validBot(question)) return
   const surface = question ? 'chat' : read(investigationSurfaceAtom)
   await runAction(async () => {
-    set(investigationProgressAtom, '正在从本地 master 创建排查专属 Worktree…')
-    const result = await plugin.request('feature.create', {
-      name, investigation: { projectId, findings: '', nextStep: '' }
-    })
+    set(investigationProgressAtom, `正在从本地 master 创建专属 Worktree 并启动 ${agent}…`)
+    const investigation = { projectId, findings: '', nextStep: '' }
+    const project = snapshot.projects.find((item) => item.id === projectId)!
+    const launch = {
+      agent, surface, knowledgeQuery: !!question,
+      prompt: buildInvestigationAgentPrompt({ name, investigation }, project.name, question)
+    }
+    // Allow time for both worktree creation and the subsequent agent launch.
+    const result = await plugin.request('feature.create', { name, investigation, launch }, { timeoutMs: 90_000 })
     set(snapshotAtom, result.snapshot)
     set(investigationTitleAtom, '')
     showCurrentInvestigation(result.feature.id)
-    set(investigationPendingAtom, {
-      featureId: result.feature.id, workspaceId: result.feature.investigation!.workspaceId!, agent, surface,
-      knowledgeQuery: !!question,
-      prompt: buildInvestigationAgentPrompt(result.feature,
-        snapshot.projects.find((project) => project.id === projectId)!.name, question)
-    })
     set(investigationCreateQuestionAtom, '')
-    await launchPendingInvestigation()
+    if (result.feature.crossAgent) {
+      set(investigationPendingAtom, null)
+      set(feedbackAtom, { tone: result.launch?.fellBackToTerminal ? 'warning' : 'success',
+        title: result.launch?.message ?? '已绑定智能体会话' })
+    } else {
+      set(investigationPendingAtom, {
+        ...launch, featureId: result.feature.id, workspaceId: result.feature.investigation!.workspaceId!,
+        error: result.launchError ?? '未确认启动结果，请先检查专属工作区中的会话'
+      })
+    }
   })
   set(investigationProgressAtom, '')
 }
@@ -763,13 +771,13 @@ async function launchPendingInvestigation(): Promise<void> {
   if (!pending) return
   set(investigationProgressAtom, `正在启动 ${pending.agent}…`)
   try {
-    const launched = await plugin.request('investigation.launchAgent', pending)
+    const { featureId, workspaceId, agent, prompt, surface, knowledgeQuery } = pending
+    const launched = await plugin.request('investigation.launchAgent', { featureId, workspaceId, agent, prompt, surface, knowledgeQuery })
     set(snapshotAtom, launched.snapshot)
     set(investigationPendingAtom, null)
     set(feedbackAtom, { tone: launched.fellBackToTerminal ? 'warning' : 'success', title: launched.message })
   } catch (error) {
-    set(feedbackAtom, { tone: 'warning', title: '问题和专属 Worktree 已保存，智能体启动失败',
-      details: [errorMessage(error), '可点击重试启动智能体，或在详情中调整智能体与启动方式后手动启动。'] })
+    set(investigationPendingAtom, { ...pending, error: errorMessage(error) })
   } finally {
     set(investigationProgressAtom, '')
   }
@@ -852,6 +860,7 @@ function renderInvestigationWorkbench(snapshot: DashboardSnapshot, busy: boolean
         {read(investigationProgressAtom) ? <Text size="xs">{read(investigationProgressAtom)}</Text> : null}
         {pendingFeature ? <Box border padding="xs" gap="xs">
           <Text size="xs" tone="warning">{`「${pendingFeature.name}」已保存，尚未确认智能体启动成功（${pending?.agent}）。`}</Text>
+          {pending?.error ? <Text size="xs" tone="warning">{pending.error}</Text> : null}
           <Button size="xs" disabled={busy || demo} onPress={() => runAction(launchPendingInvestigation)}>重试启动智能体</Button>
           <Button size="xs" disabled={busy} onPress={() => showCurrentInvestigation(pendingFeature.id)}>查看待启动问题</Button>
         </Box> : null}
@@ -884,6 +893,8 @@ function renderInvestigationWorkbench(snapshot: DashboardSnapshot, busy: boolean
           <Row gap="xs" wrap>
             <Text size="xs">{snapshot.projects.find((project) => project.id === feature.investigation?.projectId)?.name || `项目不可用：${feature.investigation?.projectId}`}</Text>
             <Badge tone={statusMeta(feature.status).tone}>{statusMeta(feature.status).label}</Badge>
+            {!feature.crossAgent && feature.status !== 'archived' ?
+              <Text size="xs" tone="warning">尚未绑定智能体，点击标题可从详情启动</Text> : null}
           </Row>
         </Box>
       ))}

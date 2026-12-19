@@ -711,6 +711,46 @@ describe('worker integration', () => {
       await worker.deactivate()
     }
   })
+  test('creation launches Cursor Chat in the new workspace without a second panel request', async () => {
+    const workspaceId = 'wt2:local:sample'
+    const project = createFixtureProjects()[0]
+    const host = mockHost({ results: {
+      'project.list': () => ({ projects: [project], truncated: false }),
+      'workspace.list': () => ({ workspaces: [{ id: workspaceId, kind: 'worktree', name: 'sample',
+        project: project.name, projectId: project.id, path: project.path, branch: 'investigation/sample', hostId: 'local' }], truncated: false }),
+      'workspace.readContext': () => null,
+      'agents.list': () => ({ agents: [] }),
+      'statusBar.update': () => ({ ok: true })
+    } })
+    const calls: string[][] = []
+    setOrcaCliExecutor(async (args) => {
+      calls.push([...args])
+      if (args[0] === 'worktree') {
+        return JSON.stringify({ ok: true, result: { worktree: { id: 'legacy', identity: { key: workspaceId } } } })
+      }
+      return JSON.stringify({ ok: true, result: { outcome: {
+        kind: 'structured', handle: 'chat-demo', sessionId: 'orca_session_id:demo' } } })
+    })
+    const worker = await mountWorker(main, { host })
+    try {
+      const result = await worker.request('feature.create', {
+        name: '模拟问题', investigation: { projectId: project.id, findings: '', nextStep: '' },
+        launch: { agent: 'cursor', surface: 'chat', prompt: 'sample' }
+      })
+      assert.equal(result.feature.crossAgent?.sessionId, 'orca_session_id:demo')
+      assert.equal(result.feature.crossAgent?.workspaceId, workspaceId)
+      assert.ok(!calls[0].includes('--activate'))
+      assert.deepEqual(calls[1], ['agent', 'launch', '--agent', 'cursor', '--worktree', 'identity:' + workspaceId,
+        '--surface', 'chat', '--environment', 'local', '--prompt', 'sample', '--focus', '--json'])
+      assert.equal(host.callsOf('workspace.open').length, 0)
+      await assert.rejects(() => worker.request('investigation.launchAgent', {
+        featureId: result.feature.id, workspaceId, agent: 'cursor', surface: 'chat'
+      }), /已绑定智能体/)
+      assert.equal(calls.length, 2)
+    } finally {
+      await worker.deactivate()
+    }
+  })
   test('form launches the selected installed agent in a new master worktree and retries without recreating the issue', async () => {
     const tempRoot = mkdtempSync(join(tmpdir(), 'issue-investigation-form-launch-'))
     const repoPath = initTempGitRepo(tempRoot, 'source', 'master')
@@ -1373,7 +1413,7 @@ describe('worker integration', () => {
     assert.ok(capturedArgs.includes('--json'))
     const promptArg = capturedArgs[capturedArgs.indexOf('--prompt') + 1]
     assert.ok(promptArg.length < 4500)
-    assert.deepEqual(opened, ['ws-1'])
+    assert.deepEqual(opened, [])
 
     // 3. Chat mode falling back to terminal records surface='terminal', terminalId, and helpful note
     const fallbackRes = await launchAgentWithSurface(

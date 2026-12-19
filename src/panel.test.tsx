@@ -150,16 +150,13 @@ describe('panel UI', () => {
       'feature.create': (input) => {
         const feature: FeatureGroup = { ...snap.features[0], id: 'new-issue', name: input.name,
           investigation: { ...input.investigation!, workspaceId: 'ws-order' } }
+        assert.ok(input.launch)
+        launches.push({ ...input.launch, workspaceId: 'ws-order', prompt: input.launch.prompt ?? '' })
+        feature.crossAgent = { workspaceId: 'ws-order', agent: input.launch.agent,
+          terminalId: null, surface: 'chat', launchedAt: Date.now(), hostWorkspaceName: 'order-service' }
         snap = { ...snap, features: [feature] }
-        return { feature, snapshot: snap }
-      },
-      'investigation.launchAgent': (input) => {
-        launches.push({ ...input, prompt: input.prompt ?? '' })
-        const feature = { ...snap.features[0], crossAgent: { workspaceId: input.workspaceId, agent: input.agent,
-          terminalId: null, surface: 'chat' as const, launchedAt: Date.now(), hostWorkspaceName: 'order-service' } }
-        snap = { ...snap, features: [feature] }
-        return { feature, snapshot: snap, surface: 'chat', terminalId: null, sessionId: null,
-          fellBackToTerminal: false, message: '已启动所选智能体' }
+        return { feature, snapshot: snap, launch: { surface: 'chat', terminalId: null, sessionId: null,
+          fellBackToTerminal: false, message: '已启动所选智能体' } }
       }
     } })
     const view = await mount(workbenchPanel, { host, persisted: { plugin: { 'investigation.agent': 'grok' } } })
@@ -269,17 +266,16 @@ describe('panel UI', () => {
     const launches: unknown[] = []
     const opened: unknown[] = []
     const endings: unknown[] = []
-    let firstLaunch = true
     const host = mockHost({ requests: {
       'hub.snapshot': () => snap,
       'investigation.agents': () => ({ agents: [{ id: 'codex', name: 'Codex', default: true }] }),
       'feature.create': (input) => {
-        creates.push(input)
+        creates.push({ name: input.name, investigation: input.investigation })
         const feature: FeatureGroup = { id: 'invest-1', name: input.name, status: 'in-progress', notes: '',
           workspaceIds: ['ws-order'], branchRefs: [], mrLinks: [], createdAt: 1700000000000,
           updatedAt: 1700000000000, investigation: { ...input.investigation!, workspaceId: 'ws-order' } }
         snap = { ...snap, features: [feature, ...snap.features] }
-        return { feature, snapshot: snap }
+        return { feature, snapshot: snap, launchError: '暂时无法启动' }
       },
       'feature.update': (input) => {
         const feature = { ...snap.features[0], ...input,
@@ -302,7 +298,6 @@ describe('panel UI', () => {
         conversationCount: 0, defaultTargetWorkspaceId: 'ws-order', availableTargets: [],
         previewMarkdown: '实际读取的会话摘要：暂无历史对话', contextFilePath: '/tmp/context.md' }),
       'investigation.launchAgent': (input) => {
-        if (firstLaunch) { firstLaunch = false; throw new Error('暂时无法启动') }
         launches.push(input)
         const feature = { ...snap.features[0], crossAgent: {
           workspaceId: input.workspaceId, terminalId: null, agent: input.agent, launchedAt: 1700000000000,
@@ -327,6 +322,7 @@ describe('panel UI', () => {
     await view.press({ text: '发起排查' })
     assert.deepEqual(creates, [{ name: '支付回调超时', investigation: { projectId: 'p-order', findings: '', nextStep: '' } }])
     assert.equal(launches.length, 0)
+    assert.ok(view.find({ text: '暂时无法启动' }))
     assert.ok(view.find({ text: '重试启动智能体' }))
     assert.ok(view.find({ text: '排查详情 · 支付回调超时' }))
     assert.ok(view.find({ text: '/repos/order-wt' }))

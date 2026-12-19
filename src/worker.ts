@@ -27,6 +27,7 @@ import type {
   FeatureCrossAgent,
   FeatureGroup,
   InvestigationState,
+  LaunchAgentInput,
   FocusSummary,
   GitRepoStatus,
   LocalBranchSnapshot,
@@ -454,6 +455,7 @@ export async function launchAgentWithSurface(
       selector,
       '--surface',
       'chat',
+      ...(params.workspacePath ? ['--environment', 'local'] : []),
       ...(safePrompt ? ['--prompt', safePrompt] : []),
       ...(focus ? ['--focus'] : []),
       '--json'
@@ -548,14 +550,7 @@ export async function launchAgentWithSurface(
     }
   }
 
-  if (focus) {
-    try {
-      await deps.host.call('workspace.open', { workspaceId })
-    } catch (error) {
-      log(`launchAgentWithSurface: chat workspace.open fallback failed: ${normalizeErrorMessage(error)}`)
-    }
-  }
-
+  // --focus selects the Chat tab. Opening the workspace again can select its shell.
   return {
     surface: 'chat',
     terminalId: null,
@@ -1346,7 +1341,7 @@ export default function activate(orca: OrcaWorkerApi): void {
             'worktree', 'create', '--repo', `id:${project.id}`,
             '--environment', 'local',
             '--name', name, '--branch', `investigation/${name}`,
-            '--base-branch', masterCommit, '--no-parent', '--setup', 'skip', '--activate', '--json'
+            '--base-branch', masterCommit, '--no-parent', '--setup', 'skip', '--json'
           ], 30_000, { cwd: project.path })
           const reply = tryParseJsonObject(raw)
           if (reply?.ok === false) throw new Error(worktreeCliError(raw) ?? 'Orca CLI 拒绝创建工作区')
@@ -1367,6 +1362,22 @@ export default function activate(orca: OrcaWorkerApi): void {
         feature = nextState.features.find((item) => item.id === feature.id) ?? feature
       }
       await saveState(orca.storage, nextState)
+      // The panel may unmount while Orca switches workspaces. Complete the launch
+      // in this worker request, after the dedicated workspace has been saved.
+      if (input.launch && feature.investigation?.workspaceId) {
+        try {
+          const launched = await launchInvestigation({
+            ...input.launch, featureId: feature.id, workspaceId: feature.investigation.workspaceId
+          })
+          const { feature: bound, snapshot, ...launch } = launched
+          return { feature: bound, snapshot, launch }
+        } catch (error) {
+          const launchError = normalizeErrorMessage(error)
+          const snapshot = await publishSnapshot({ refreshGit: false })
+          const saved = snapshot.features.find((item) => item.id === feature.id) ?? feature
+          return { feature: saved, snapshot, launchError }
+        }
+      }
       const snapshot = await publishSnapshot({ refreshGit: true, stateOverride: nextState })
       return { feature, snapshot }
     })
@@ -1604,19 +1615,20 @@ export default function activate(orca: OrcaWorkerApi): void {
     })
   )
 
-  disposables.push(
-    orca.panels.handle('investigation.launchAgent', async (input) => {
-      const featureId = input.featureId?.trim()
-      const workspaceId = input.workspaceId?.trim()
-      const agent = input.agent?.trim()
-      if (!featureId || !workspaceId || !agent) {
-        throw workerError('invalid_params', '排查条目、工作区和智能体均不能为空')
-      }
-      if (launchingInvestigations.has(featureId)) {
-        throw workerError('action_failed', '此排查正在启动智能体，请勿重复启动')
-      }
-      launchingInvestigations.add(featureId)
-      try {
+  disposables.push(orca.panels.handle('investigation.launchAgent', launchInvestigation))
+
+  async function launchInvestigation(input: LaunchAgentInput & { featureId: string; knowledgeQuery?: boolean }) {
+    const featureId = input.featureId?.trim()
+    const workspaceId = input.workspaceId?.trim()
+    const agent = input.agent?.trim()
+    if (!featureId || !workspaceId || !agent) {
+      throw workerError('invalid_params', '排查条目、工作区和智能体均不能为空')
+    }
+    if (launchingInvestigations.has(featureId)) {
+      throw workerError('action_failed', '此排查正在启动智能体，请勿重复启动')
+    }
+    launchingInvestigations.add(featureId)
+    try {
       const current = await loadState(orca.storage)
       const feature = current.features.find((item) => item.id === featureId)
       if (!feature?.investigation) {
@@ -1685,11 +1697,10 @@ export default function activate(orca: OrcaWorkerApi): void {
         feature: updatedFeature,
         snapshot: updatedSnapshot
       }
-      } finally {
-        launchingInvestigations.delete(featureId)
-      }
-    })
-  )
+    } finally {
+      launchingInvestigations.delete(featureId)
+    }
+  }
 
   disposables.push(
     orca.panels.handle('investigation.collectAgentResult', async (input) => {
