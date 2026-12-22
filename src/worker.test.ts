@@ -844,6 +844,7 @@ describe('worker integration', () => {
     try {
       worker = await mountWorker(main, { host })
       const view = await mount(workbenchPanel, { host })
+      await view.press({ text: '＋ 发起排查' })
       assert.equal(view.valueOf({ label: '排查智能体' }), 'codex')
       await view.press({ text: '搜索并选择项目' })
       await view.press({ type: 'ListItem' })
@@ -867,7 +868,7 @@ describe('worker integration', () => {
       await view.unmount()
       failLaunch = false
       const recovered = await mount(workbenchPanel, { host, persisted })
-      assert.equal(recovered.valueOf({ label: '排查智能体' }), 'grok')
+      assert.equal(recovered.find({ label: '问题标题' }), null)
       await recovered.press({ text: '重试启动智能体' })
       assert.equal(creates.length, 1)
       assert.deepEqual(launches[1], launches[0])
@@ -876,6 +877,8 @@ describe('worker integration', () => {
         featureId: issue.id, workspaceId: 'ws-new-1', agent: 'grok', surface: 'terminal'
       }), /已绑定智能体/)
       assert.equal(launches.length, 2)
+      await recovered.press({ text: '＋ 发起排查' })
+      assert.equal(recovered.valueOf({ label: '排查智能体' }), 'grok')
       await recovered.type({ label: '问题标题' }, '第二个问题', { replace: true })
       await recovered.press({ text: '搜索并选择项目' })
       await recovered.press({ type: 'ListItem' })

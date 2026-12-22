@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "issue-investigation",
   "name": "问题排查工作台 / Issue Investigation",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "从独立 Git 工作区发起排查，跟踪智能体会话，自动收取聊天结论并归档。 Investigate in dedicated Git worktrees, collect Chat findings and archive cases.",
   "license": "MIT",
   "homepage": "https://github.com/maxichao/orca-issue-investigation",

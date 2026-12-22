@@ -160,6 +160,7 @@ describe('panel UI', () => {
       }
     } })
     const view = await mount(workbenchPanel, { host, persisted: { plugin: { 'investigation.agent': 'grok' } } })
+    await view.press({ text: '＋ 发起排查' })
     assert.equal(view.valueOf({ label: '排查智能体' }), 'grok')
     assert.ok(view.find({ text: '搜索并选择项目' }))
     await view.press({ text: '搜索并选择项目' })
@@ -180,8 +181,43 @@ describe('panel UI', () => {
     assert.match(launches[0].prompt, /缓存流程有哪些已知限制？/)
     assert.match(launches[0].prompt, /只读诊断/)
     assert.equal(view.find({ text: '启动排查智能体', type: 'Button' })?.disabled, true)
+    assert.equal(view.find({ label: '问题标题' }), null)
+    assert.ok(view.find({ text: '排查详情 · 缓存问题排查' }))
+    await view.press({ text: '＋ 发起排查' })
+    assert.equal(view.valueOf({ label: '问题标题' }), '')
+    assert.equal(view.valueOf({ label: '发起时的知识库问题（可选）' }), '')
+    assert.equal(view.valueOf({ label: '排查启动方式' }), 'terminal')
+    assert.ok(view.find({ text: '搜索并选择项目' }))
     assert.equal(view.valueOf({ label: '排查智能体' }), 'grok')
     assert.deepEqual(view.errors, [])
+    await view.unmount()
+  })
+
+  test('cancel discards the draft while a failed create keeps it and leaves list search available', async () => {
+    let attempts = 0
+    const host = mockHost({ requests: {
+      'hub.snapshot': () => buildMockSnapshot(),
+      'investigation.agents': () => ({ agents: [{ id: 'codex', name: 'Codex', default: true }] }),
+      'feature.create': () => { attempts++; throw new Error('模拟创建失败') }
+    } })
+    const view = await mount(workbenchPanel, { host })
+    assert.equal(view.find({ label: '问题标题' }), null)
+    await view.type({ label: '搜索排查问题或项目' }, '过滤', { replace: true })
+    await view.press({ text: '＋ 发起排查' })
+    await view.press({ text: '搜索并选择项目' })
+    await view.press(view.findAll({ type: 'ListItem' })[0])
+    await view.type({ label: '问题标题' }, '网络超时', { replace: true })
+    await view.press({ text: '发起排查' })
+    assert.equal(attempts, 1)
+    assert.ok(view.find({ text: /模拟创建失败/ }))
+    assert.equal(view.valueOf({ label: '问题标题' }), '网络超时')
+    assert.ok(view.find({ text: 'order-service', type: 'Button' }))
+    await view.press({ text: '取消创建' })
+    assert.equal(view.find({ label: '问题标题' }), null)
+    assert.equal(view.valueOf({ label: '搜索排查问题或项目' }), '过滤')
+    await view.press({ text: '＋ 发起排查' })
+    assert.equal(view.valueOf({ label: '问题标题' }), '')
+    assert.ok(view.find({ text: '搜索并选择项目' }))
     await view.unmount()
   })
 
@@ -195,6 +231,7 @@ describe('panel UI', () => {
       }
     } })
     const view = await mount(workbenchPanel, { host })
+    await view.press({ text: '＋ 发起排查' })
     assert.ok(view.find({ text: /读取已安装智能体失败/ }))
     assert.ok(view.find({ label: '排查智能体' }))
     fail = false
@@ -210,6 +247,7 @@ describe('panel UI', () => {
     const snap = buildMockSnapshot()
     const host = mockHost({ requests: { 'hub.snapshot': () => snap } })
     const view = await mount(workbenchPanel, { host })
+    await view.press({ text: '＋ 发起排查' })
     const paths = () => view.findAll({ type: 'ListItem' }).map((item) => item.props.description)
     await view.press({ text: '搜索并选择项目' })
     await view.type({ label: '搜索排查项目' }, '  ORDER-SERVICE  ', { replace: true, submit: true })
@@ -247,6 +285,7 @@ describe('panel UI', () => {
       'feature.create': (input) => { creates.push(input); throw new Error('Unexpected creation without a project') }
     } })
     const view = await mount(workbenchPanel, { host })
+    await view.press({ text: '＋ 发起排查' })
     await view.press({ text: '搜索并选择项目' })
     await view.type({ label: '搜索排查项目' }, 'missing', { replace: true })
     assert.ok(view.find({ text: '没有匹配的项目，请修改搜索关键词。' }))
@@ -313,6 +352,7 @@ describe('panel UI', () => {
     assert.ok(view.find({ label: '还没有排查问题' }))
     await view.press({ text: '已归档' })
     assert.ok(view.find({ label: '暂无已归档排查' }))
+    await view.press({ text: '＋ 发起排查' })
     await view.type({ label: '搜索排查问题或项目' }, '旧问题', { replace: true })
     await view.press({ text: '发起排查' })
     assert.equal(creates.length, 0)
@@ -529,8 +569,8 @@ describe('panel UI', () => {
     const view = await mount(workbenchPanel, { host })
     assert.ok(view.find({ text: '演示数据 · 不可执行' }))
     await view.press({ text: '订单支付改造' })
-    assert.equal(view.find({ text: '发起排查' })?.props.disabled, true)
-    assert.equal(view.find({ text: '搜索并选择项目' })?.props.disabled, true)
+    assert.equal(view.find({ text: '＋ 发起排查' })?.props.disabled, true)
+    assert.equal(view.find({ text: '搜索并选择项目' }), null)
     assert.equal(view.find({ text: '启动排查智能体' })?.props.disabled, true)
     assert.equal(view.find({ text: '关联工作区' })?.props.disabled, true)
     assert.equal(view.find({ text: '打开工作区' })?.props.disabled, true)
