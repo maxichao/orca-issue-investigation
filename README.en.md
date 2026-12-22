@@ -11,14 +11,14 @@ Track each issue in its own Git worktree with an agent session, findings and nex
 Use Orca 1.4.300 or later with Git, the Orca CLI and an installed agent.
 
 ```sh
-orca plugin install maxichao/orca-issue-investigation@v0.1.2
+orca plugin install maxichao/orca-issue-investigation@v0.1.3
 ```
 
 Review the source, version and permissions before following Orca’s approval prompt. Plugin ID `issue-investigation` has its own storage and imports no records from other plugins.
 
 ## Workflow
 
-Choose ＋ 发起排查 to expand the form. Cancel discards the draft. Creating a case closes the form and shows the new record. If creation fails, the form keeps your entries for retry.
+Choose ＋ 发起排查 to expand the form. Choose 收起 at the top to collapse the form and keep your draft for this session. Choose 取消创建 to discard it. Creating a case closes the form and shows the new record. If creation fails, the form keeps your entries for retry.
 
 1. Search by name or path in the project dropdown (排查项目) and select a local Git project. Enter a title, choose an agent and select Chat or CLI. Check your local `master` first. The plugin requires that branch and pins its commit when creating a dedicated `investigation/` worktree. It skips project setup.
 2. Optionally enter an accessible Bot name without the prefix (1–64 letters, digits, dots, hyphens or underscores) and a question. This selects Chat and asks the agent to forward only the question. Leave the question blank to skip.

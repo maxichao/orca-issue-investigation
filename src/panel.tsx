@@ -848,7 +848,11 @@ function renderInvestigationWorkbench(snapshot: DashboardSnapshot, busy: boolean
       {demo && <Badge tone="warning">演示数据 · 不可执行</Badge>}
       {formOpen ? (
         <Box border radius="sm" padding="sm" gap="xs">
-          <Heading level={3}>从项目发起排查</Heading>
+          <Row justify="between" align="center" gap="xs" wrap>
+            <Heading level={3}>从项目发起排查</Heading>
+            <Button size="xs" variant="outline" disabled={busy}
+              onPress={() => set(investigationFormOpenAtom, false)}>收起</Button>
+          </Row>
           {query === null ? (
             <Stack align="stretch" gap="xs">
               <Text size="xs">排查项目</Text>
