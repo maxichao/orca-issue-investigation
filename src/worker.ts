@@ -1,3 +1,4 @@
+import { pilotService } from './pilot'
 import type { Disposable, HostErrorCode, OrcaWorkerApi } from 'orca/worker'
 import {
   buildCrossRepoPrompt,
@@ -628,6 +629,20 @@ function findMainWorkspaceId(
 
 export default function activate(orca: OrcaWorkerApi): void {
   const disposables: Disposable[] = []
+  const pilot = pilotService(orca, (...args) => activeOrcaCliExec(...args), raw => {
+    const parsed = parseOrcaAgentLaunchJson(raw)
+    return parsed?.ok ? parsed.sessionId : null
+  }, raw => {
+    const parsed = parseOrcaAgentReadJson(raw)
+    return parsed?.ok ? parsed : null
+  })
+  disposables.push(
+    orca.panels.handle('pilot.catalog', input => pilot.catalog(undefined, input.name.trim())),
+    orca.panels.handle('pilot.branches', input => pilot.branches(input)),
+    orca.panels.handle('pilot.start', input => pilot.start(input)),
+    orca.panels.handle('pilot.records', () => pilot.records()),
+    orca.panels.handle('pilot.refresh', input => pilot.refresh(input.id))
+  )
   type InvestigationCollectionResult =
     | { kind: 'pending'; message: string }
     | { kind: 'collected' | 'already-collected'; feature: FeatureGroup; snapshot: DashboardSnapshot; message: string }

@@ -596,3 +596,31 @@ describe('panel UI', () => {
     await view.unmount()
   })
 })
+
+test('Windows form uses paired requests and restores the Mac project picker', async () => {
+  const target = {environment:'paired',installation:'win',runtime:'server',revision:1}
+  const sent: string[] = []
+  const host=mockHost({requests:{
+    'hub.snapshot':()=>buildMockSnapshot(),
+    'investigation.agents':()=>({agents:[]}),
+    'pilot.records':()=>[],
+    'pilot.catalog':()=>({target,projects:[{id:'win-only',name:'远端项目'}],agents:['codex']}),
+    'pilot.branches':input=>{assert.equal(input.repo,'win-only');return ['refs/heads/master']},
+    'pilot.start':input=>{
+      assert.deepEqual(input.target,target)
+      sent.push(input.repo)
+      return {...input,id:'operation',workspace:'',session:'',status:'状态待核对',result:''}
+    }
+  }})
+  const view=await mount(workbenchPanel,{host})
+  await view.press({text:'＋ 发起排查'})
+  await view.select({label:'执行主机'},'windows')
+  await view.type({label:'问题标题'},'故障排查',{replace:true})
+  await view.press({text:'在 Windows 发起排查'})
+  assert.deepEqual(sent,['win-only'])
+  assert.ok(view.find({text:/状态待核对/}))
+  await view.select({label:'执行主机'},'local')
+  assert.ok(view.find({text:'搜索并选择项目'}))
+  assert.equal(view.find({text:'在 Windows 发起排查'}),null)
+  await view.unmount()
+})

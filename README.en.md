@@ -11,7 +11,7 @@ Track each issue in its own Git worktree with an agent session, findings and nex
 Use Orca 1.4.300 or later with Git, the Orca CLI and an installed agent.
 
 ```sh
-orca plugin install maxichao/orca-issue-investigation@v0.1.3
+orca plugin install maxichao/orca-issue-investigation@v0.1.4
 ```
 
 Review the source, version and permissions before following Orca’s approval prompt. Plugin ID `issue-investigation` has its own storage and imports no records from other plugins.
@@ -42,6 +42,12 @@ The trusted worker runs with your OS account’s access and invokes Git and the 
 - `storage:own` keeps records, workspace and session identifiers, answers, Bot name and preferences. Previewing context can leave Markdown containing paths, Git data and conversations in the system temporary directory. Treat it as sensitive.
 
 The plugin has no telemetry. Agents may send prompts, project content and findings to their providers. Bots have their own data policies. Actual forwarding depends on agent behavior. Keep credentials and unauthorized data out of prompts and verify external answers.
+
+## Paired Windows investigations
+
+Open the investigation form and select **配对 Windows**. With multiple paired Windows hosts, enter the exact Orca environment name and refresh the connection. Choose a project, starting branch and installed agent on that host. The worker creates the investigation worktree with setup skipped and launches the agent in the same remote request. Local investigations continue to use the local master branch.
+
+Reopen the Windows form to view saved records and refresh the bound session for its result. A missing receipt or timeout leaves a pending record. Inspect the named branch on the selected host before taking further action. Remote writes have been tested with isolated fixtures; live verification covered read-only discovery.
 
 ## Development
 

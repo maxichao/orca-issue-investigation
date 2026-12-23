@@ -251,8 +251,18 @@ export type ClearCrossAgentResult = {
   snapshot: DashboardSnapshot
 }
 
+export type PilotTarget = { name?: string; environment: string; installation: string; runtime: string; revision: number }
+export type PilotCatalog = { target: PilotTarget; projects: { id: string; name: string }[]; agents: string[] }
+export type PilotInput = { target: PilotTarget; repo: string; branch: string; agent: string; title: string }
+export type PilotRun = PilotInput & { id: string; workspace: string; session: string; status: string; result: string }
+
 declare module 'orca' {
   interface PluginRequests {
+    'pilot.catalog': { input: { name: string }; output: PilotCatalog }
+    'pilot.branches': { input: { target: PilotTarget; repo: string; query: string }; output: string[] }
+    'pilot.start': { input: PilotInput; output: PilotRun }
+    'pilot.records': { input: void; output: PilotRun[] }
+    'pilot.refresh': { input: { id: string }; output: PilotRun }
     'hub.snapshot': {
       input: { refreshGit?: boolean } | void
       output: DashboardSnapshot

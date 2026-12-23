@@ -1357,6 +1357,12 @@ describe('worker integration', () => {
     try {
       await new Promise<void>((resolve) => setTimeout(resolve, 10_100))
       let snapshot = await worker.request('hub.snapshot')
+      // The async storage write can still be in flight when the poll timer fires.
+      const deadline = Date.now() + 3000
+      while (snapshot.features[0].crossAgent?.collection?.state !== 'failed' && Date.now() < deadline) {
+        await new Promise(resolve => setTimeout(resolve, 30))
+        snapshot = await worker.request('hub.snapshot')
+      }
       assert.equal(snapshot.features[0].crossAgent?.collection?.state, 'failed')
       assert.match(snapshot.features[0].crossAgent?.collection?.error ?? '', /会话暂不可读/)
       await worker.deactivate()

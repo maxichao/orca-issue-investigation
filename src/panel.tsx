@@ -1,3 +1,4 @@
+import { connectPilot, pilotBusy, pilotForm, pilotSelected } from './pilotPanel'
 import {
   atom,
   Badge,
@@ -719,7 +720,7 @@ function closeInvestigationForm(): void {
 }
 
 async function createInvestigation(): Promise<void> {
-  if (!read(investigationFormOpenAtom) || read(busyAtom) || read(investigationProgressAtom)) return
+  if (read(pilotSelected) || !read(investigationFormOpenAtom) || read(busyAtom) || read(investigationProgressAtom)) return
   const name = read(investigationTitleAtom).trim()
   const projectId = read(investigationProjectAtom)
   const snapshot = read(snapshotAtom)
@@ -853,6 +854,13 @@ function renderInvestigationWorkbench(snapshot: DashboardSnapshot, busy: boolean
             <Button size="xs" variant="outline" disabled={busy}
               onPress={() => set(investigationFormOpenAtom, false)}>收起</Button>
           </Row>
+          <RadioGroup label="执行主机" value={read(pilotSelected) ? 'windows' : 'local'}
+            options={[{ value: 'local', label: '本机' }, { value: 'windows', label: '配对 Windows' }]}
+            disabled={busy || demo || read(pilotBusy)} onChange={value => {
+              if (value === 'windows') return connectPilot()
+              set(pilotSelected, false)
+            }} />
+          {read(pilotSelected) && !demo ? pilotForm() : <>
           {query === null ? (
             <Stack align="stretch" gap="xs">
               <Text size="xs">排查项目</Text>
@@ -904,6 +912,7 @@ function renderInvestigationWorkbench(snapshot: DashboardSnapshot, busy: boolean
           <Button size="xs" variant="ghost" disabled={busy} onPress={closeInvestigationForm}>取消创建</Button>
           <Text size="xs" muted>将从本地 master 自动创建专属 Worktree，并在其中启动所选智能体；默认只读诊断、证据与建议，不改代码。</Text>
           <Text size="xs" muted>新排查使用 investigation/ 分支，并跳过仓库 setup 脚本以保持创建时的 master 基线。</Text>
+          </>}
         </Box>
       ) : (
         <Row><Button size="xs" tone="accent" disabled={busy || demo}
