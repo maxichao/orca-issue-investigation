@@ -39,15 +39,20 @@ The trusted worker runs with your OS account’s access and invokes Git and the 
 
 - `workspace:read`, `workspace:write`, `workspace:create` cover project paths, branch status, opening and creating worktrees.
 - `agent:read`, `agent:launch`, `terminal:send` cover agent activity, launches, session navigation and closing the bound terminal.
+- `terminal:read` lets the plugin read the launch receipt from its temporary Windows PowerShell window.
 - `storage:own` keeps records, workspace and session identifiers, answers, Bot name and preferences. Previewing context can leave Markdown containing paths, Git data and conversations in the system temporary directory. Treat it as sensitive.
 
 The plugin has no telemetry. Agents may send prompts, project content and findings to their providers. Bots have their own data policies. Actual forwarding depends on agent behavior. Keep credentials and unauthorized data out of prompts and verify external answers.
 
 ## Paired Windows investigations
 
-Open the investigation form and select **配对 Windows**. With multiple paired Windows hosts, enter the exact Orca environment name and refresh the connection. Choose a project, starting branch and installed agent on that host. The worker creates the investigation worktree with setup skipped and launches the agent in the same remote request. Local investigations continue to use the local master branch.
+Open the investigation form and select **配对 Windows**. With multiple paired Windows hosts, enter the exact Orca environment name and refresh the connection. Choose a project, starting branch and installed agent on that host. The worker creates a dedicated worktree with setup skipped. Local investigations continue to use the local master branch.
 
-Reopen the Windows form to view saved records and refresh the bound session for its result. A missing receipt or timeout leaves a pending record. Inspect the named branch on the selected host before taking further action. Remote writes have been tested with isolated fixtures; live verification covered read-only discovery.
+Orca 1.4.326 refuses direct paired Antigravity chat launches. A temporary PowerShell window in the new worktree runs Windows Orca's local `agent launch --surface chat` to create a blank chat. The worker checks the workspace, agent and native chat before sending the issue via paired `agent send`. **查看原对话** shows messages from the latest 100 entries. **在 Windows 打开原工作区** asks Windows to open the original workspace so you can select the named chat tab.
+
+The worker saves each request before creation. Only a confirmed refusal before creation permits one manual retry. A timeout or partial receipt keeps the request locked. Inspect the named branch on the selected host before taking further action.
+
+Older versions did not record refusal reasons. On macOS, a legacy retry requires an independently verified refusal digest in the private file `~/.local/state/orca-issue-investigation/verified-refusal-v1` matching the original request and pairing. A missing branch or session alone does not establish a refusal.
 
 ## Development
 

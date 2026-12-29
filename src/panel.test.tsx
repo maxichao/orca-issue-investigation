@@ -624,3 +624,39 @@ test('Windows form uses paired requests and restores the Mac project picker', as
   assert.equal(view.find({text:'在 Windows 发起排查'}),null)
   await view.unmount()
 })
+
+test('Windows retry needs a deliberate press and a completed chat can still show the bound conversation', async () => {
+  const target = {environment:'paired',installation:'win',runtime:'server',revision:1}
+  const run = {target,repo:'repo',branch:'refs/heads/master',agent:'antigravity',id:'original',title:'联通测试',
+    workspace:'',session:'',result:'',status:'创建前已拒绝',attempt:1 as const,rejectedBeforeCreate:true}
+  const calls: string[] = []
+  const host = mockHost({requests:{
+    'hub.snapshot':()=>buildMockSnapshot(),
+    'investigation.agents':()=>({agents:[]}),
+    'pilot.records':()=>[run,{...run,id:'pending',title:'未知',status:'待核对',rejectedBeforeCreate:false}],
+    'pilot.catalog':()=>({target,projects:[{id:'repo',name:'项目'}],agents:['antigravity']}),
+    'pilot.branches':()=>['refs/heads/master'],
+    'pilot.retry':input=>{
+      calls.push(input.id)
+      return {...run,attempt:2 as const,rejectedBeforeCreate:false,session:'chat',workspace:'work',result:'结果',status:'已完成'}
+    },
+    'pilot.conversation':input=>{
+      calls.push('read:'+input.id)
+      return {session:'chat',title:'原聊天',limited:false,messages:[{role:'user' as const,text:'原始问题'}]}
+    },
+    'pilot.openWorkspace':input=>{calls.push('open:'+input.id);return '已请求 Windows 打开原工作区'}
+  }})
+  const view=await mount(workbenchPanel,{host})
+  await view.press({text:'＋ 发起排查'})
+  await view.select({label:'执行主机'},'windows')
+  assert.deepEqual(calls,[])
+  await view.press({text:'按原请求重试一次'})
+  assert.equal(view.find({text:'按原请求重试一次'}),null)
+  await view.press({text:'查看原对话'})
+  assert.ok(view.find({text:'原始问题'}))
+  await view.press({text:'在 Windows 打开原工作区'})
+  assert.deepEqual(calls,['original','read:original','open:original'])
+  await view.press({text:'收起原对话'})
+  assert.equal(view.find({text:'原始问题'}),null)
+  await view.unmount()
+})

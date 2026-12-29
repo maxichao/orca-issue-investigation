@@ -640,6 +640,9 @@ export default function activate(orca: OrcaWorkerApi): void {
     orca.panels.handle('pilot.catalog', input => pilot.catalog(undefined, input.name.trim())),
     orca.panels.handle('pilot.branches', input => pilot.branches(input)),
     orca.panels.handle('pilot.start', input => pilot.start(input)),
+    orca.panels.handle('pilot.retry', input => pilot.retry(input.id)),
+    orca.panels.handle('pilot.conversation', input => pilot.conversation(input.id)),
+    orca.panels.handle('pilot.openWorkspace', input => pilot.openWorkspace(input.id)),
     orca.panels.handle('pilot.records', () => pilot.records()),
     orca.panels.handle('pilot.refresh', input => pilot.refresh(input.id))
   )
