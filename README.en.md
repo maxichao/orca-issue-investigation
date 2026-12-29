@@ -11,10 +11,20 @@ Track each issue in its own Git worktree with an agent session, findings and nex
 Use Orca 1.4.300 or later with Git, the Orca CLI and an installed agent.
 
 ```sh
-orca plugin install maxichao/orca-issue-investigation@v0.1.4
+orca plugin install maxichao/orca-issue-investigation@v0.1.6
 ```
 
 Review the source, version and permissions before following Orca’s approval prompt. Plugin ID `issue-investigation` has its own storage and imports no records from other plugins.
+
+## Browse both sources
+
+On macOS the panel defaults to **全部** (All). Source badges distinguish local and Windows cases. Select **Mac** or **Windows** to scope the active list, archive and title or project search. Cases stay on their original host.
+
+Reading Windows cases requires a paired desktop with a matching SSH alias, a verified host key, non-interactive authentication, PowerShell 7 and the existing read-only V2 reader. With multiple environments, enter the exact paired name in the Windows creation form and refresh the board. The trusted worker uses macOS SSH to run the existing `read-investigations.ps1` under `%APPDATA%\orca\plugins-data\local.issue-investigation`, falling back to the same file under `maxichao.issue-investigation` if absent. Only use a trusted reader that selects the enabled plugin and returns `issue-investigation.readonly.v1` with `interfaceVersion: 2`. The plugin never deploys the reader or writes to the Windows case store.
+
+Select a Windows title for its read-only summary. **查看原对话** verifies the original session, agent and project before reading recent messages. **在 Windows 打开原工作区** asks the desktop to open that workspace and identifies the chat tab to select. If the reader fails, local records remain available. Select **重试读取 Windows** after reconnecting.
+
+Paired requests with a bound chat also appear under Windows, once per session. Requests without a chat remain in the paired form. Browsing records never starts or resends a request.
 
 ## Workflow
 

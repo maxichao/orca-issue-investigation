@@ -1,3 +1,4 @@
+import { remoteRecords } from './remoteRecords'
 import { pilotService } from './pilot'
 import type { Disposable, HostErrorCode, OrcaWorkerApi } from 'orca/worker'
 import {
@@ -636,6 +637,13 @@ export default function activate(orca: OrcaWorkerApi): void {
     const parsed = parseOrcaAgentReadJson(raw)
     return parsed?.ok ? parsed : null
   })
+  const board = remoteRecords(pilot, () => orca.grantedCapabilities.includes('agent:read'),
+    () => orca.grantedCapabilities.includes('workspace:write'))
+  disposables.push(
+    orca.panels.handle('records.windows', input => board.list(input.host)),
+    orca.panels.handle('records.chat', input => board.chat(input)),
+    orca.panels.handle('records.open', input => board.open(input))
+  )
   disposables.push(
     orca.panels.handle('pilot.catalog', input => pilot.catalog(undefined, input.name.trim())),
     orca.panels.handle('pilot.branches', input => pilot.branches(input)),

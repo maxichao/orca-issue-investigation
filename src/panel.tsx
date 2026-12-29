@@ -1,3 +1,4 @@
+import { currentBoard, clearRemote, reading, refreshRemote, remoteCards, remoteStatus, source } from './remotePanel'
 import { connectPilot, pilotBusy, pilotForm, pilotSelected } from './pilotPanel'
 import {
   atom,
@@ -667,6 +668,7 @@ function renderCardInlineView(
 
 }
 function selectInvestigation(id: string): void {
+  clearRemote()
   set(confirmEndInvestigationAtom, null)
   if (id !== read(investigationIdAtom)) set(investigationBotQuestionAtom, '')
   set(investigationIdAtom, id)
@@ -677,6 +679,7 @@ function selectInvestigation(id: string): void {
 }
 
 function showCurrentInvestigation(id: string): void {
+  if (read(source) === 'win') set(source, 'all')
   set(investigationArchivedAtom, false)
   set(investigationSearchAtom, '')
   selectInvestigation(id)
@@ -813,7 +816,17 @@ function clearHiddenInvestigation(snapshot: DashboardSnapshot): void {
 function renderInvestigationWorkbench(snapshot: DashboardSnapshot, busy: boolean) {
   const demo = snapshot.dataSource === 'demo'
   const archived = read(investigationArchivedAtom)
-  const filtered = visibleInvestigations(snapshot)
+  const data = currentBoard()
+  const localOnly = data?.localOnly
+  const scope = localOnly ? 'mac' : read(source)
+  const filtered = scope === 'win' ? [] : visibleInvestigations(snapshot)
+  const queryText = read(investigationSearchAtom).trim().toLowerCase()
+  const external = scope === 'mac' ? [] : (data?.rows ?? []).filter(row =>
+    (row.status === 'archived') === archived &&
+    (!queryText || (row.name + ' ' + row.project).toLowerCase().includes(queryText)))
+  const incomplete = (scope !== 'mac' && (read(reading) || !data || data.unavailable)) ||
+    (scope !== 'win' && !read(snapshotAtom))
+  const count = filtered.length + external.length
   const selected = filtered.find((feature) => feature.id === read(investigationIdAtom))
   const projectId = read(investigationProjectAtom)
   const project = snapshot.projects.find((item) => item.id === projectId)
@@ -919,7 +932,7 @@ function renderInvestigationWorkbench(snapshot: DashboardSnapshot, busy: boolean
           onPress={() => set(investigationFormOpenAtom, true)}>＋ 发起排查</Button></Row>
       )}
       {read(investigationProgressAtom) ? <Text size="xs">{read(investigationProgressAtom)}</Text> : null}
-      {pendingFeature ? <Box border padding="xs" gap="xs">
+      {scope !== 'win' && pendingFeature ? <Box border padding="xs" gap="xs">
         <Text size="xs" tone="warning">{`「${pendingFeature.name}」已保存，尚未确认智能体启动成功（${pending?.agent}）。`}</Text>
         {pendingWorkspace && pending?.error?.includes('工作区已不可用或与此排查项目不匹配')
           ? <Text size="xs">已找到原专属工作区，可重试启动智能体。</Text>
@@ -927,7 +940,16 @@ function renderInvestigationWorkbench(snapshot: DashboardSnapshot, busy: boolean
         <Button size="xs" disabled={busy || demo} onPress={() => runAction(launchPendingInvestigation)}>重试启动智能体</Button>
         <Button size="xs" disabled={busy} onPress={() => showCurrentInvestigation(pendingFeature.id)}>查看待启动问题</Button>
       </Box> : null}
+      {!localOnly && <RadioGroup label="记录来源" orientation="horizontal" value={scope}
+        options={[{value: 'all', label: '全部'}, {value: 'mac', label: 'Mac'}, {value: 'win', label: 'Windows'}]}
+        onChange={(value) => {
+          if (value !== 'all' && value !== 'mac' && value !== 'win') return
+          set(source, value)
+          selectInvestigation('')
+          if (value !== 'mac' && !currentBoard()) void refreshRemote()
+        }} />}
       <Input label="搜索排查问题或项目" type="search" value={read(investigationSearchAtom)} onChange={(value) => {
+        clearRemote()
         set(investigationSearchAtom, value)
         clearHiddenInvestigation(snapshot)
       }} />
@@ -940,19 +962,22 @@ function renderInvestigationWorkbench(snapshot: DashboardSnapshot, busy: boolean
               selectInvestigation('')
             }}>{history ? '已归档' : '当前排查'}</Button>
         ))}
+        {(!incomplete || count > 0) && <Text size="xs" muted>{count + ' 条'}</Text>}
       </Row>
-      {filtered.length === 0 ? read(investigationSearchAtom).trim() ? (
+      {remoteStatus()}
+      {!incomplete && count === 0 ? read(investigationSearchAtom).trim() ? (
         <EmptyState title="没有匹配的排查问题" description="请修改或清空搜索关键词。" />
       ) : archived ? (
         <EmptyState title="暂无已归档排查" description="归档后的排查记录会显示在这里。" />
       ) : (
-        <EmptyState title={snapshot.features.some((feature) => feature.investigation) ? '暂无当前排查' : '还没有排查问题'}
+        <EmptyState title={scope === 'win' || data?.rows.length || snapshot.features.some((feature) => feature.investigation) ? '暂无当前排查' : '还没有排查问题'}
           description="选择项目，填写问题标题，发起新的排查。" />
       ) : null}
       {filtered.map((feature) => (
-        <Box key={feature.id} border={feature.id === selected?.id ? 'accent' : true} radius="sm" padding="xs" gap="xs">
+        <Box key={'local:' + feature.id} border={feature.id === selected?.id ? 'accent' : true} radius="sm" padding="xs" gap="xs">
           <Button size="xs" variant="ghost" onPress={() => selectInvestigation(read(investigationIdAtom) === feature.id ? '' : feature.id)}>{feature.name}</Button>
           <Row gap="xs" wrap>
+            <Badge>{localOnly ? '本机' : 'Mac'}</Badge>
             <Text size="xs">{snapshot.projects.find((project) => project.id === feature.investigation?.projectId)?.name || `项目不可用：${feature.investigation?.projectId}`}</Text>
             <Badge tone={statusMeta(feature.status).tone}>{statusMeta(feature.status).label}</Badge>
             {!feature.crossAgent && feature.status !== 'archived' ?
@@ -960,6 +985,7 @@ function renderInvestigationWorkbench(snapshot: DashboardSnapshot, busy: boolean
           </Row>
         </Box>
       ))}
+      {external.length > 0 && remoteCards(external, () => selectInvestigation(''))}
       {selected && selected.investigation ? (
         <Box border="accent" radius="sm" padding="sm" gap="sm">
           <Heading level={3}>{`排查详情 · ${selected.name}`}</Heading>
@@ -1091,7 +1117,7 @@ function renderInvestigationWorkbench(snapshot: DashboardSnapshot, busy: boolean
           ) : null}
           {renderCardInlineView(selected, read(activeViewAtom), snapshot, busy || demo)}
         </Box>
-      ) : filtered.length ? <Text size="xs" muted>选择一个问题，查看排查详情。</Text> : null}
+      ) : filtered.length && !external.length ? <Text size="xs" muted>选择一个问题，查看排查详情。</Text> : null}
     </Stack>
   )
 }
@@ -1105,7 +1131,10 @@ export function setup(ctx: PanelContext, workbenchOnly = true): void {
     })
   )
   void refreshSnapshot(workbenchOnly)
-  if (workbenchOnly) void loadInvestigationAgents()
+  if (workbenchOnly) {
+    void loadInvestigationAgents()
+    void refreshRemote()
+  }
 }
 
 export default function Panel({ workbenchOnly = true }: { workbenchOnly?: boolean } = {}) {
@@ -1114,6 +1143,7 @@ export default function Panel({ workbenchOnly = true }: { workbenchOnly?: boolea
   const busy = read(busyAtom)
   const feedback = read(feedbackAtom)
   const workbench = workbenchOnly
+  const hasWindowsRows = Boolean(currentBoard()?.rows.length)
   return (
     <Stack gap="sm">
       <Stack gap="xs">
@@ -1124,8 +1154,11 @@ export default function Panel({ workbenchOnly = true }: { workbenchOnly?: boolea
             size="xs"
             variant="ghost"
             label="刷新状态"
-            disabled={busy}
-            onPress={() => refreshSnapshot(workbenchOnly)}
+            disabled={read(source) === 'mac' ? busy : read(source) === 'win' ? read(reading) : busy && read(reading)}
+            onPress={() => {
+              if (!busy && read(source) !== 'win') void refreshSnapshot(workbenchOnly)
+              if (read(source) !== 'mac') void refreshRemote()
+            }}
           />
         </Row>
       </Stack>
@@ -1150,7 +1183,11 @@ export default function Panel({ workbenchOnly = true }: { workbenchOnly?: boolea
         </Callout>
       ) : null}
 
-      {workbench && snapshot ? renderInvestigationWorkbench(snapshot, busy) : null}
+      {workbench && (snapshot || hasWindowsRows) ? renderInvestigationWorkbench(snapshot ?? {
+        features: [], projects: [], workspaces: {}, unassignedWorkspaces: [], localBranches: [],
+        autoGroups: [], focus: null, focusedWorkspaceId: null, updatedAt: 0
+      }, busy || !snapshot) : null}
+      {workbench && !snapshot && !hasWindowsRows ? remoteStatus() : null}
       {workbench && !snapshot ? (
         loading ? <Skeleton shape="block" lines={5} label="正在加载排查工作台..." /> :
           <EmptyState title="暂时无法加载排查数据" description="请点击顶部刷新重试。" />

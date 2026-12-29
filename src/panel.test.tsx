@@ -322,6 +322,7 @@ describe('panel UI', () => {
     const opened: unknown[] = []
     const endings: unknown[] = []
     const host = mockHost({ requests: {
+      'records.windows': () => ({ rows: [] }),
       'hub.snapshot': () => snap,
       'investigation.agents': () => ({ agents: [{ id: 'codex', name: 'Codex', default: true }] }),
       'feature.create': (input) => {
@@ -466,6 +467,7 @@ describe('panel UI', () => {
     const archived = { ...snap.features[1], investigation }
     snap.features = [current, archived, { ...snap.features[1], id: 'ordinary', name: '普通需求' }]
     const host = mockHost({ requests: {
+      'records.windows': () => ({ rows: [] }),
       'hub.snapshot': () => snap,
       'investigation.agents': () => ({ agents: [] })
     } })

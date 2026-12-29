@@ -3,7 +3,7 @@ import type { PilotCatalog, PilotConversation, PilotRun } from './protocol'
 
 const catalog = atom<PilotCatalog | null>('pilot.catalog', null)
 const runs = atom<PilotRun[]>('pilot.rows', [])
-const hostName = atom<string>('pilot.hostName', '', { persist: 'plugin' })
+export const hostName = atom<string>('pilot.hostName', '', { persist: 'plugin' })
 const project = atom<string>('pilot.project', '')
 const refs = atom<string[]>('pilot.refs', [])
 const branch = atom<string>('pilot.branch', '')

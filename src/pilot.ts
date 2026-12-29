@@ -310,5 +310,5 @@ export function pilotService(orca: Pick<OrcaWorkerApi, 'storage' | 'grantedCapab
       return save(run)
     })
   }
-  return { catalog, branches, records, start, retry, refresh, conversation, openWorkspace }
+  return { catalog, branches, records, start, retry, refresh, conversation, openWorkspace, pairing, remote }
 }

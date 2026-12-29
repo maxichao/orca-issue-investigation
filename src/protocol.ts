@@ -266,8 +266,26 @@ export type PilotConversation = {
   messages: { role: 'user' | 'assistant'; text: string }[]
 }
 
+// Only projected fields cross the panel boundary. Navigation is resolved again by the worker.
+export type RemoteRecord = {
+  key: string
+  name: string
+  project: string
+  status: FeatureStatus
+  findings: string
+  nextStep: string
+  truncated: boolean
+  canReadChat: boolean
+  fromPilot: boolean
+}
+export type RemoteBoard = { rows: RemoteRecord[]; unavailable?: string; localOnly?: boolean }
+export type RemoteRef = { host: string; key: string }
+
 declare module 'orca' {
   interface PluginRequests {
+    'records.windows': { input: { host: string }; output: RemoteBoard }
+    'records.chat': { input: RemoteRef; output: PilotConversation }
+    'records.open': { input: RemoteRef; output: string }
     'pilot.catalog': { input: { name: string }; output: PilotCatalog }
     'pilot.branches': { input: { target: PilotTarget; repo: string; query: string }; output: string[] }
     'pilot.start': { input: PilotInput; output: PilotRun }

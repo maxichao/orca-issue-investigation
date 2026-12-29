@@ -11,10 +11,20 @@
 需要 Orca 1.4.300+、本机 Git、可用的 Orca CLI 和已安装的智能体。面板语言为中文。
 
 ```sh
-orca plugin install maxichao/orca-issue-investigation@v0.1.4
+orca plugin install maxichao/orca-issue-investigation@v0.1.6
 ```
 
 核对来源、版本和权限，信任代码后按 Orca 提示批准。插件 ID 为 `issue-investigation`，使用独立存储，不导入其他插件的历史。
+
+## 查看全部记录
+
+在 Mac 上打开工作台，默认「全部」同时显示本机和配对 Windows 的排查。每条记录标注来源。选择「Mac」或「Windows」后，当前排查、已归档和标题或项目搜索都仅作用于选中的来源。切换来源不会移动或复制记录。
+
+Windows 本机记录通过已有的只读 V2 接口加载。需要已配对的 Windows 桌面、同名且已验证主机密钥的 SSH 别名、非交互式认证和 Windows PowerShell 7（`pwsh.exe`）。多台主机时，在「发起排查 → 配对 Windows」填写配对环境全名，回到列表刷新。可信 Worker 使用 Mac 系统 SSH 调用 Windows 上已部署的 `%APPDATA%\orca\plugins-data\local.issue-investigation\read-investigations.ps1`，原入口不存在时使用 `maxichao.issue-investigation` 目录下的同名脚本。请核对脚本来源。该脚本应按启用的插件选择存储，返回 `issue-investigation.readonly.v1` 契约的 `interfaceVersion: 2`。插件不会部署脚本或修改远端存储。
+
+点击 Windows 标题查看只读摘要。选择「查看原对话」会重新核对配对、会话、智能体与项目，再读取最近的消息。可按需点击「在 Windows 打开原工作区」，按提示选择原聊天标签。若 Windows 断开或校验失败，本机仍可使用。恢复连接后点「重试读取 Windows」。
+
+已在 Mac 发起且绑定聊天的 Windows 请求也会列入 Windows 来源，同一聊天仅显示一次。尚未建立聊天的请求保留在配对表单中。打开列表或详情不会发起或重发排查。
 
 ## 在配对 Windows 主机上排查
 
